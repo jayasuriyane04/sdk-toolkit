@@ -1,4 +1,4 @@
-# VoiceLayer
+# SDK-TOOLKIT
 
 Build spec for a secure voice-action SDK. This repository starts as the plan. The SDK is implemented from this spec, in this root, milestone by milestone.
 
