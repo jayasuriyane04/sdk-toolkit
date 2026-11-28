@@ -1,0 +1,10 @@
+bill
+bills
+electricity
+cart
+order
+orders
+payment
+payments
+shop
+shopping

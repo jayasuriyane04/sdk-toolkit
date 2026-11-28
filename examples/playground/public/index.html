@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VoiceLayer playground</title>
+    <style>
+      body { font: 1rem/1.4 system-ui, sans-serif; margin: 2rem; max-width: 40rem; }
+      label { display: block; margin-top: 0.75rem; }
+      input, select, button { font: inherit; min-height: 2.5rem; }
+      #voice-output { white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>VoiceLayer playground</h1>
+    <form id="profile" data-voicelayer>
+      <label for="name">Name</label>
+      <input id="name" name="name" autocomplete="name" />
+      <label for="mobile">Mobile</label>
+      <input id="mobile" name="mobile" inputmode="tel" />
+      <label for="pincode">Pincode</label>
+      <input id="pincode" name="pincode" inputmode="numeric" />
+      <label for="dob">Date of birth</label>
+      <input id="dob" name="dob" type="date" />
+      <label for="state">State</label>
+      <select id="state" name="state">
+        <option value="">Choose</option>
+        <option value="tn">Tamil Nadu</option>
+        <option value="ka">Karnataka</option>
+      </select>
+      <label for="secret">Password</label>
+      <input id="secret" name="secret" type="password" autocomplete="current-password" />
+      <label for="consent">Consent <input id="consent" name="consent" type="checkbox" /></label>
+      <button type="submit">Submit</button>
+    </form>
+    <div id="voice-mic"></div>
+    <pre id="voice-output"></pre>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
