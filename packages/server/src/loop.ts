@@ -16,8 +16,8 @@ import type { AuditSink } from './audit.js';
 import { normalizeHandler, type ServerHandlerContext, type VoiceLimits, type VoiceUser } from './config.js';
 import { randomId, safeEqual, signGrant } from './crypto.js';
 import { bindSpokenNumbers, prepareModelPayload } from './handles.js';
-import { ModelRateLimitError } from './anthropic.js';
-import { replyText, type LLMAdapter, type LLMContentBlock, type LLMResponse } from './llm.js';
+import { replyText, ModelRateLimitError, type LLMAdapter, type LLMContentBlock, type LLMResponse } from './llm.js';
+import { ModelAuthError } from './sarvam.js';
 import { decideCall, minimizeForms } from './policy.js';
 import type { OpenTurn, PendingToolCall, SessionData } from './session.js';
 
@@ -198,23 +198,34 @@ export async function confirmIntent(
   return advance(session, deps);
 }
 
+async function completeModel(deps: LoopDeps, session: SessionData): Promise<LLMResponse> {
+  if (!deps.llm) throw new Error('missing model');
+  const request = { system: deps.system, tools: deps.tools, messages: session.messages };
+  try {
+    return await deps.llm.complete(request);
+  } catch (error) {
+    if (error instanceof ModelRateLimitError || error instanceof ModelAuthError) throw error;
+    return await deps.llm.complete(request);
+  }
+}
+
 async function runModel(
   session: SessionData,
   deps: LoopDeps,
   context: { scope: string; detectedLanguage: string; forms: FormSnapshot[] },
 ): Promise<TurnStep> {
-  if (!deps.llm) return errorStep('KEY_NOT_SET', 'ANTHROPIC_API_KEY not set');
+  if (!deps.llm) return errorStep('KEY_NOT_SET', 'SARVAM_API_KEY not set');
   let response: LLMResponse;
   try {
-    response = await deps.llm.complete({
-      system: deps.system,
-      tools: deps.tools,
-      messages: session.messages,
-    });
+    response = await completeModel(deps, session);
   } catch (error) {
     if (error instanceof ModelRateLimitError) {
       audit(session, deps, { type: 'error', reason: 'RATE_LIMIT' });
       return errorStep('RATE_LIMIT', 'The assistant is busy. Please try again in a moment.');
+    }
+    if (error instanceof ModelAuthError) {
+      audit(session, deps, { type: 'error', reason: 'KEY_NOT_SET' });
+      return errorStep('KEY_NOT_SET', 'The Sarvam API key was rejected.');
     }
     audit(session, deps, { type: 'error', reason: 'MODEL_UNAVAILABLE' });
     return errorStep('MODEL_UNAVAILABLE', 'The assistant is unavailable. Please try again.');

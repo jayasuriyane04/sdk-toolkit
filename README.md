@@ -14,7 +14,9 @@ No API keys are required.
 docker compose up
 ```
 
-Open http://localhost:3000. The page mounts the microphone, the dev panel, and a sample form. Password fields stay out of voice fill.
+Open http://localhost:3000. `docker compose up` serves the demo portal from `examples/board`: a sample electricity portal (bill, usage, pay with a tap-confirmed grant, report a supply problem with a spoken yes) and a municipality page at `/municipality` that reuses the same SDK. All data is sample data and paying does not move money. Set `PORT` to change the port and `PUBLIC_ORIGIN` (for example `https://demo.example.com`) when the demo is served from another origin.
+
+The domain-neutral playground (`examples/playground`) mounts the microphone, the dev panel, and a sample form. Password fields stay out of voice fill. Run it with `npm run build && node examples/playground/dist/server.js`.
 
 ## Next.js App Router
 
@@ -55,7 +57,7 @@ const voice = createVoiceClient({
 voice.mount('#voice-mic');
 ```
 
-Set `ANTHROPIC_API_KEY`, `WISPR_API_KEY`, and `VOICELAYER_SECRET` in the server environment. See [.env.example](.env.example). `NODE_ENV=production` refuses to boot when `VOICELAYER_SECRET` is missing.
+Set `SARVAM_API_KEY`, `WISPR_API_KEY`, and `VOICELAYER_SECRET` in the server environment. See [.env.example](.env.example). The playground reads a repo-root `.env` on startup. `NODE_ENV=production` refuses to boot when `VOICELAYER_SECRET` is missing. Live replies use Sarvam `sarvam-105b-conversations`. `VOICELAYER_MODEL` may be `sarvam-105b` instead.
 
 ## Plain HTML
 
@@ -77,7 +79,7 @@ const voice = createVoiceClient({
 voice.mount('#voice-mic');
 ```
 
-The browser never receives `VOICELAYER_SECRET`, `ANTHROPIC_API_KEY`, or `WISPR_API_KEY`.
+The browser never receives `VOICELAYER_SECRET`, `SARVAM_API_KEY`, or `WISPR_API_KEY`.
 
 A page can also start the client from the script tag. Host actions, when needed, are `window.voicelayerActions`.
 

@@ -1,0 +1,20 @@
+{
+  "name": "board",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.19.0",
+    "@voicelayer/client": "0.0.0",
+    "@voicelayer/core": "0.0.0",
+    "@voicelayer/server": "0.0.0",
+    "hono": "^4.10.0"
+  },
+  "devDependencies": {
+    "tsup": "^9.0.0"
+  }
+}

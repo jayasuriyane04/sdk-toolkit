@@ -100,6 +100,29 @@ export class VlMic extends HTMLElement {
     this.fallback.hidden = available;
   }
 
+  /** Starts a latched take. Used by the conversation loop after the opening line. */
+  listen(): void {
+    this.onCancelSpeech?.();
+    this.gesture = 'latched';
+    this.start();
+  }
+
+  /** Leaves listening without treating the take as finished speech. */
+  cancelListen(): void {
+    const listening = this.state === 'listening' || this.gesture === 'holding' || this.gesture === 'latched';
+    this.gesture = 'idle';
+    this.ignoreUp = false;
+    this.setState('idle');
+    if (listening) this.onListen?.(false);
+  }
+
+  /** Clears latch and state without emitting `onListen`. */
+  idle(): void {
+    this.gesture = 'idle';
+    this.ignoreUp = false;
+    this.setState('idle');
+  }
+
   /** Pointer down on the microphone button. */
   pointerDown(): void {
     this.onCancelSpeech?.();

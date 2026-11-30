@@ -7,6 +7,7 @@ const ORIGIN = 'http://localhost:3000';
 beforeAll(() => {
   process.env['VOICELAYER_SECRET'] = 'test-secret-test-secret-test-secret';
   delete process.env['ANTHROPIC_API_KEY'];
+  delete process.env['SARVAM_API_KEY'];
   delete process.env['WISPR_API_KEY'];
 });
 

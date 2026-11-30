@@ -197,6 +197,90 @@ describe('createVoiceClient', () => {
     await voice.approve();
     expect(seen.filter((entry) => entry.url.endsWith('/confirm'))).toHaveLength(0);
   });
+
+  it('sends microphone audio to the server for transcription before the turn', async () => {
+    const seen: Captured[] = [];
+    const audio = 'A'.repeat(160);
+    voice = createVoiceClient({
+      endpoint: 'http://localhost/api/voice',
+      actions,
+      speech: silentSpeech(),
+      speaker: silentSpeaker(),
+      capture: () => Promise.resolve({ stop: () => Promise.resolve(audio) }),
+      fetch: async (input, init) => {
+        seen.push(capture(input, init));
+        const url = String(input);
+        if (url.endsWith('/session')) {
+          return json({
+            sessionToken: 'token-1',
+            expiresAt: 1,
+            capabilities: { llm: true, wispr: false },
+            app: { name: 'Demo', vocabulary: [] },
+          });
+        }
+        if (url.endsWith('/transcribe')) return json({ text: 'hello there', detectedLanguage: 'en' });
+        return json({ type: 'reply', turnId: 't1', text: 'Hi', lang: 'en' });
+      },
+    });
+    const host = document.createElement('div');
+    document.body.append(host);
+    voice.mount(host);
+    const mic = host.querySelector('vl-mic') as HTMLElement & { now: () => number; pointerDown(): void; pointerUp(): void };
+    let now = 0;
+    mic.now = () => now;
+    mic.pointerDown();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    now = 400;
+    mic.pointerUp();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const paths = seen.map((entry) => new URL(entry.url).pathname);
+    expect(paths).toEqual(['/api/voice/session', '/api/voice/transcribe', '/api/voice/turn']);
+    expect(seen[1]?.body).toEqual({ audioBase64: audio });
+    expect(seen[2]?.body).toMatchObject({ transcript: 'hello there', detectedLanguage: 'en' });
+  });
+
+  it('ends a take when VAD fires and then sends the turn', async () => {
+    const seen: Captured[] = [];
+    let silence: (() => void) | undefined;
+    voice = createVoiceClient({
+      endpoint: 'http://localhost/api/voice',
+      actions,
+      speech: silentSpeech(),
+      speaker: silentSpeaker(),
+      capture: () =>
+        Promise.resolve({
+          stop: () => Promise.resolve('A'.repeat(160)),
+          watchSilence: (done) => {
+            silence = done;
+          },
+        }),
+      fetch: async (input, init) => {
+        seen.push(capture(input, init));
+        const url = String(input);
+        if (url.endsWith('/session')) {
+          return json({
+            sessionToken: 'token-1',
+            expiresAt: 1,
+            capabilities: { llm: true, wispr: false },
+            app: { name: 'Demo', vocabulary: [] },
+          });
+        }
+        if (url.endsWith('/transcribe')) return json({ text: 'what is due', detectedLanguage: 'en' });
+        return json({ type: 'reply', turnId: 't1', text: 'Two thousand rupees', lang: 'en' });
+      },
+    });
+    const host = document.createElement('div');
+    document.body.append(host);
+    voice.mount(host);
+    await voice.beginTalk();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(typeof silence).toBe('function');
+    silence?.();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const paths = seen.map((entry) => new URL(entry.url).pathname);
+    expect(paths).toEqual(['/api/voice/session', '/api/voice/transcribe', '/api/voice/turn']);
+    expect(seen[2]?.body).toMatchObject({ transcript: 'what is due', detectedLanguage: 'en' });
+  });
 });
 
 function sessionBody(): unknown {

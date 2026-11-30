@@ -5,4 +5,4 @@ COPY packages ./packages
 COPY examples ./examples
 RUN npm ci && npm run build
 EXPOSE 3000
-CMD ["node", "examples/playground/dist/server.js"]
+CMD ["node", "examples/board/dist/server.js"]

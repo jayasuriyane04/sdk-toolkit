@@ -53,7 +53,7 @@ export interface VoiceServerConfig<M extends ActionManifest = ActionManifest> {
   allowedOrigins: readonly string[];
   /** Test or host clock in milliseconds. Defaults to `Date.now`. */
   clock?: () => number;
-  /** Model adapter. When omitted, a configured `ANTHROPIC_API_KEY` selects the Anthropic adapter. */
+  /** Model adapter. When omitted, a configured `SARVAM_API_KEY` selects the Sarvam adapter. */
   llm?: LLMAdapter;
   /** Anthropic request options. Fast mode is off unless `speed` is `fast`. */
   anthropic?: { speed?: 'fast' };
@@ -61,6 +61,10 @@ export interface VoiceServerConfig<M extends ActionManifest = ActionManifest> {
   store?: SessionStore;
   /** Outbound fetch for Wispr token minting. Tests pass a fake. Defaults to global `fetch`. */
   wisprFetch?: typeof fetch;
+  /** Outbound fetch for Sarvam speech-to-text. Tests pass a fake. Defaults to global `fetch`. */
+  sttFetch?: typeof fetch;
+  /** Outbound fetch for Sarvam text-to-speech. Tests pass a fake. Defaults to global `fetch`. */
+  ttsFetch?: typeof fetch;
 }
 
 /** Normalized handler used inside the loop. */

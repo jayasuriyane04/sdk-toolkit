@@ -58,6 +58,15 @@ Secure choices already made. Do not reopen them.
 - Form snapshots are sent as an empty list until scanning exists. `undo` and `devPanel` are accepted and do nothing until those milestones.
 - WAV output is mono 16-bit PCM with a 44-byte header. Samples at or past 60 seconds are dropped. Capture is skipped when `getUserMedia` or `AudioContext` is missing.
 
+## Sarvam
+
+- Live turns call `POST https://api.sarvam.ai/v1/chat/completions`. The default model is `sarvam-105b-conversations`. `VOICELAYER_MODEL` may select `sarvam-105b` only.
+- The subscription key stays in `SARVAM_API_KEY`. The server sends it as `api-subscription-key` and as `Authorization: Bearer`, because the current chat-completions reference lists both. It is never sent to the browser.
+- Requests omit `temperature` and `reasoning_effort`, so each model keeps its API default. `sarvam-105b-conversations` does not think. Tool results stored on user messages are sent as `role: "tool"`.
+- HTTP 429 is retried once. HTTP 403 `invalid_api_key_error` becomes a friendly `KEY_NOT_SET` turn and does not crash the playground.
+- When `SARVAM_API_KEY` is set, the microphone records WAV audio and `POST /transcribe` sends it to `https://api.sarvam.ai/speech-to-text` (`saaras:v4`, `language_code=unknown`). The key stays on the server. An empty result or a browser-speech end with no transcript leaves the mic instead of staying on transcribing.
+- Client energy VAD (800 ms pause, 250 ms min speech) ends a take without a second tap. Replies speak through `POST /text-to-speech/stream` (`bulbul:v4-flash`, `simran_en_customer`, linear16 PCM). REST WAV is the fallback. The LLM retries once on a generic failure. `beginTalk` greets, listens, answers, then listens again until `endTalk`.
+
 ## M3
 
 - The Claude API model id is `claude-opus-5-5`. `VOICELAYER_MODEL` overrides it. Requests set `output_config.effort` to `low`, omit `thinking`, and omit `speed` unless `createVoiceServer({ anthropic: { speed: 'fast' } })` is set. `max_tokens` is 2048.
@@ -71,7 +80,7 @@ Secure choices already made. Do not reopen them.
 - One real id keeps one public handle for the life of the session. Handle suffixes are rejected when they contain eight digits in a row, so redaction cannot eat them.
 - Client calls in one assistant message are dispatched one at a time. Calls after a confirmation in that message are not executed. A new `POST /turn` is rejected while a turn is still open. Transcripts longer than 20,000 characters and bodies larger than 1,000,000 bytes are rejected. Tool text stored for the model is capped at 20,000 characters.
 - `GET /stt-token` returns `KEY_NOT_SET` when `WISPR_API_KEY` is absent. Minting a Wispr token is left to M5; a configured key returns `NOT_READY` rather than a browser credential.
-- `llm` in the session payload is true only when `ANTHROPIC_API_KEY` is set. Tests inject `MockLLM` without advertising a live model.
+- `llm` in the session payload is true only when `SARVAM_API_KEY` is set. Tests inject `MockLLM` without advertising a live model.
 - Results that include `ui` are rejected with `SCHEMA_INVALID`. Idempotency keys are recorded before the handler runs.
 
 ## M1
@@ -91,3 +100,10 @@ Secure choices already made. Do not reopen them.
 - TypeScript is pinned to the 5.9 line. The spec requires TypeScript 5, and `typescript-eslint` 8.74 only accepts TypeScript below 6.1. The current TypeScript 7 release is outside both constraints.
 - Vitest projects split the client package onto jsdom and core plus server onto node, matching the spec's test environments.
 - `check:neutral` scans only `packages/*/src`, case-insensitively, with word-boundary regexes, and prints `file:line` on a hit.
+
+## Review fixes (2026-11-30)
+
+- In hands-free talk mode a voice confirmation only set the mic display to `listening`; no capture started, so a spoken yes was never heard. The client now speaks the card title plus the yes/no prompt, then opens the microphone for the answer. A tap confirmation still does not listen.
+- Yes/no words include Hindi and Tamil native script (`हाँ`, `नहीं`, `ஆமா`, `இல்லை`, …), because Sarvam returns native script. Matching is still exact on the whole utterance; the danda `।` is stripped like other end punctuation.
+- Browsers omit `Origin` on same-origin GET requests, so `GET /events` and `GET /stt-token` were rejected with 403. A request without `Origin` now uses its own URL origin only when `Sec-Fetch-Site: same-origin`, and that origin must still be in `allowedOrigins`. Cross-site or bare requests stay 403.
+- Demo: `show_account` gives the model `connection: ending NNNN` instead of the full number and address. The UPI sheet parses card rows that arrive without separators and never reopens a card it already handled. Department names are fictional and the pages say they are not government websites. `PORT` and `PUBLIC_ORIGIN` configure the demo server; Docker runs the demo portal.

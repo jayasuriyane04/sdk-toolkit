@@ -40,6 +40,26 @@ describe('GET /stt-token', () => {
     expect(called).toBe(0);
   });
 
+  it('accepts a same-origin GET that has no Origin header, and still rejects a cross-site one', async () => {
+    delete process.env['WISPR_API_KEY'];
+    const server = createVoiceServer({
+      actions,
+      app: { name: 'Demo', description: 'A demo', vocabulary: [] },
+      allowedOrigins: [ORIGIN],
+      authenticate: () => ({ userId: 'demo-user' }),
+    });
+    const session = await openSession(server.handler);
+    const url = `${ORIGIN}/api/voice/stt-token`;
+    const auth = `Bearer ${session.token}`;
+    const same = await server.handler(new Request(url, { headers: { authorization: auth, 'sec-fetch-site': 'same-origin' } }));
+    expect(same.status).toBe(404);
+    expect(await same.json()).toEqual({ error: 'KEY_NOT_SET' });
+    const cross = await server.handler(new Request(url, { headers: { authorization: auth, 'sec-fetch-site': 'cross-site' } }));
+    expect(cross.status).toBe(403);
+    const bare = await server.handler(new Request(url, { headers: { authorization: auth } }));
+    expect(bare.status).toBe(403);
+  });
+
   it('mints a client token with the session id and never returns the org key', async () => {
     process.env['WISPR_API_KEY'] = 'org-key-not-for-the-browser';
     const seen: Array<{ url: string; authorization: string | null; body: unknown }> = [];

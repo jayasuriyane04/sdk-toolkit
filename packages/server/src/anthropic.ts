@@ -1,17 +1,19 @@
 import Anthropic, { RateLimitError } from '@anthropic-ai/sdk';
 import type { ContentBlockParam, Message, MessageCreateParams, MessageParam, Tool } from '@anthropic-ai/sdk/resources/messages/messages.js';
-import type { LLMAdapter, LLMContentBlock, LLMMessage, LLMRequest, LLMResponse, LLMStopReason } from './llm.js';
+import {
+  ModelRateLimitError,
+  type LLMAdapter,
+  type LLMContentBlock,
+  type LLMMessage,
+  type LLMRequest,
+  type LLMResponse,
+  type LLMStopReason,
+} from './llm.js';
+
+export { ModelRateLimitError };
 
 /** Default model. Official Claude Opus 5.5 id on the Claude API. */
 export const DEFAULT_MODEL = 'claude-opus-5-5';
-
-/** Thrown after a rate limit persists through one retry. The loop turns this into a friendly error. */
-export class ModelRateLimitError extends Error {
-  constructor() {
-    super('The model rate limit persisted after one retry');
-    this.name = 'ModelRateLimitError';
-  }
-}
 
 /** Options for the Anthropic adapter. `fetch` is for tests and must not be pointed at a live secret. */
 export interface AnthropicAdapterOptions {

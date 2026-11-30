@@ -1,8 +1,12 @@
 /** How a whole utterance answers a pending voice confirmation. */
 export type ConfirmationAnswer = 'yes' | 'no' | 'unclear';
 
-const YES = new Set(['yes', 'yeah', 'yep', 'okay', 'ok', 'haan', 'haa', 'ji', 'theek hai', 'sari', 'aamaa', 'seri']);
-const NO = new Set(['no', 'nope', 'nahi', 'nahin', 'venda', 'illa']);
+const YES = new Set([
+  'yes', 'yeah', 'yep', 'okay', 'ok', 'haan', 'haa', 'ji', 'theek hai', 'sari', 'aamaa', 'seri',
+  // Native script, as speech-to-text returns Hindi and Tamil answers.
+  'हाँ', 'हां', 'हा', 'जी', 'जी हाँ', 'जी हां', 'ठीक है', 'ஆமா', 'ஆம்', 'சரி',
+]);
+const NO = new Set(['no', 'nope', 'nahi', 'nahin', 'venda', 'illa', 'नहीं', 'नही', 'ना', 'வேண்டாம்', 'இல்லை', 'இல்ல']);
 
 /**
  * Classifies a transcript as yes, no, or unclear.
@@ -13,7 +17,7 @@ const NO = new Set(['no', 'nope', 'nahi', 'nahin', 'venda', 'illa']);
 export function classifyConfirmation(transcript: string): ConfirmationAnswer {
   const text = transcript
     .trim()
-    .replace(/^[\s"'“”.,!?;:]+|[\s"'“”.,!?;:]+$/gu, '')
+    .replace(/^[\s"'“”.,!?;:।॥]+|[\s"'“”.,!?;:।॥]+$/gu, '')
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .trim();
