@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Puducherry Power Desk — Demo consumer portal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --ink: #12263a;
+        --header: #06284a;
+        --stripe: #e0b33a;
+        --paper: #f4f7fb;
+        --sheet: #ffffff;
+        --line: #d5deea;
+        --blue: #0d4f8b;
+        --due: #7a2e12;
+        --paid: #0e6b45;
+        --quiet: #52657a;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--paper);
+        font: 17px/1.45 "Source Sans 3", sans-serif;
+      }
+      a:focus-visible, button:focus-visible { outline: 3px solid var(--stripe); outline-offset: 2px; }
+      header {
+        background: var(--header);
+        color: #f7fbff;
+      }
+      .top {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 18px 20px 16px;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 16px;
+        align-items: center;
+      }
+      .mark {
+        width: 52px;
+        height: 52px;
+        border: 2px solid #f7fbff;
+        display: grid;
+        place-items: center;
+        font-family: "Source Serif 4", serif;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      h1 {
+        margin: 0;
+        font-family: "Source Serif 4", serif;
+        font-size: 1.45rem;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+      }
+      .dept { margin: 2px 0 0; color: #d5e4f5; }
+      .demo { margin: 4px 0 0; color: #f0d48a; font-size: 0.92rem; }
+      .stripe { height: 6px; background: var(--stripe); }
+      .switcher {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 8px 20px 10px;
+        display: flex;
+        gap: 16px;
+      }
+      .switcher a { color: #f7fbff; }
+      .switcher a[aria-current="page"] { color: var(--stripe); font-weight: 700; text-decoration: none; }
+      main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+      .identity, .sheet, .speak {
+        background: var(--sheet);
+        border: 1px solid var(--line);
+      }
+      .identity {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr;
+        gap: 8px 24px;
+        padding: 16px 18px;
+      }
+      .identity p { margin: 0; }
+      .k { color: var(--quiet); display: block; font-size: 0.82rem; }
+      .number { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.25rem; }
+      .live { color: var(--paid); font-weight: 700; }
+      .grid {
+        margin-top: 16px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+      .sheet { padding: 16px 18px 18px; transition: transform 0.45s ease, border-color 0.45s ease, background 0.45s ease; }
+      .sheet.is-live {
+        border-color: var(--stripe);
+        transform: translateY(-10px) scale(1.015);
+        box-shadow: 0 18px 40px rgba(15, 45, 82, 0.18), 0 0 0 3px rgba(201, 162, 39, 0.45);
+      }
+      #bill-card.settled { background: #f3faf6; }
+      #bill-card.settled .amount { color: var(--paid); }
+      h2 { margin: 0 0 12px; font-size: 1.05rem; font-weight: 700; }
+      .amount {
+        margin: 4px 0;
+        font-family: "Source Serif 4", serif;
+        font-size: 3rem;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+      }
+      .due { color: var(--due); font-weight: 700; }
+      .paid { color: var(--paid); font-weight: 700; }
+      .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+      button {
+        font: inherit;
+        background: var(--blue);
+        color: white;
+        border: 0;
+        min-height: 44px;
+        padding: 0 14px;
+        cursor: pointer;
+      }
+      button:disabled { background: #9aabbd; cursor: not-allowed; }
+      button.ghost { background: white; color: var(--header); border: 1px solid var(--header); }
+      .bars {
+        height: 180px;
+        display: flex;
+        align-items: flex-end;
+        gap: 8px;
+      }
+      .month {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 4px;
+        min-width: 0;
+        font-variant-numeric: tabular-nums;
+        font-size: 0.82rem;
+      }
+      .bar { width: 100%; background: var(--blue); }
+      .month-name { color: var(--quiet); }
+      table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+      th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+      th { color: var(--quiet); font-weight: 600; }
+      .lower { margin-top: 16px; }
+      .quiet { color: var(--quiet); }
+      #voice-mic {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+      }
+      .desk {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 30;
+        width: min(400px, calc(100vw - 24px));
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        background: var(--header);
+        color: #f7fbff;
+        border: 1px solid var(--stripe);
+        padding: 14px;
+        max-height: min(420px, calc(100vh - 24px));
+      }
+      .desk-head {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        flex: 0 0 auto;
+        min-height: 76px;
+      }
+      .desk-head > div { flex: 1 1 auto; min-width: 0; }
+      .desk-kicker { margin: 0; color: var(--stripe); font-family: "Source Serif 4", serif; font-size: 1.15rem; }
+      #desk-status {
+        margin: 4px 0 0;
+        color: #d5e4f5;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+      }
+      .desk-mic {
+        box-sizing: border-box;
+        flex: 0 0 76px;
+        width: 76px;
+        height: 76px;
+        min-width: 76px;
+        min-height: 76px;
+        max-width: 76px;
+        max-height: 76px;
+        padding: 0;
+        margin: 0;
+        border-radius: 50%;
+        border: 3px solid var(--stripe);
+        background: #0b3f73;
+        display: grid;
+        place-items: center;
+        line-height: 0;
+      }
+      .desk-mic.live { box-shadow: 0 0 0 8px rgba(224, 179, 58, 0.35); }
+      .mic-glyph {
+        width: 16px;
+        height: 24px;
+        border: 2px solid #fff;
+        border-radius: 9px;
+        position: relative;
+      }
+      .mic-glyph::before,
+      .mic-glyph::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+      }
+      .mic-glyph::before {
+        bottom: -9px;
+        width: 22px;
+        height: 10px;
+        border: 2px solid #fff;
+        border-top: 0;
+        border-radius: 0 0 12px 12px;
+      }
+      .mic-glyph::after {
+        bottom: -14px;
+        width: 2px;
+        height: 6px;
+        background: #fff;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+      }
+      .desk-log {
+        margin: 0;
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: 160px;
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .desk-log p { margin: 0; }
+      .desk-log span { display: block; font-size: 0.78rem; color: #f0d48a; }
+      .desk-log .you span { color: #d5e4f5; }
+      body.desk-open { padding-bottom: 140px; }
+      vl-confirm { position: fixed; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+      .upi {
+        position: fixed;
+        inset: 0;
+        z-index: 80;
+        background: rgba(8, 16, 32, 0.55);
+        display: grid;
+        place-items: center;
+        padding: 16px;
+      }
+      .upi[hidden] { display: none; }
+      .upi-phone {
+        width: min(390px, 100%);
+        max-height: min(720px, 100%);
+        overflow: auto;
+        background: #5b2aa8;
+        color: #fff;
+        border-radius: 28px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+        padding: 18px 18px 22px;
+      }
+      .upi-brand {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        font-size: 0.82rem;
+      }
+      .upi-brand span { background: #fff; color: #5b2aa8; padding: 4px 8px; border-radius: 6px; }
+      .upi-card {
+        background: #fff;
+        color: #1a1a1a;
+        border-radius: 18px;
+        padding: 20px 18px 18px;
+        margin-top: 18px;
+      }
+      .upi-payee { display: flex; gap: 12px; align-items: center; }
+      .upi-avatar {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: #5b2aa8;
+        color: #fff;
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+      }
+      .upi-payee p { margin: 0; }
+      .upi-payee .quiet { font-size: 0.85rem; }
+      .upi-amount {
+        margin: 18px 0 6px;
+        font-size: 2.6rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.03em;
+      }
+      .upi-note { margin: 0; color: #5b6170; font-size: 0.92rem; }
+      .upi-pay {
+        width: 100%;
+        margin-top: 18px;
+        min-height: 52px;
+        border-radius: 12px;
+        background: #0a8f4c;
+        font-weight: 700;
+      }
+      .upi-ghost {
+        width: 100%;
+        margin-top: 8px;
+        min-height: 44px;
+        border-radius: 12px;
+        background: transparent;
+        color: #5b2aa8;
+        border: 1px solid #d9d3e8;
+      }
+      .upi-demo { margin: 12px 0 0; color: #f0d48a; font-size: 0.85rem; }
+      .upi-pin-title { margin: 8px 0 16px; text-align: center; }
+      .upi-dots { display: flex; justify-content: center; gap: 12px; margin-bottom: 18px; }
+      .upi-dots i {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        border: 2px solid #fff;
+        display: block;
+      }
+      .upi-dots i.on { background: #fff; }
+      .upi-keys {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+      }
+      .upi-keys button {
+        background: rgba(255, 255, 255, 0.12);
+        min-height: 56px;
+        border-radius: 12px;
+        font-size: 1.35rem;
+        font-weight: 600;
+      }
+      .upi-done { text-align: center; padding: 28px 8px 12px; }
+      .upi-tick {
+        width: 72px;
+        height: 72px;
+        margin: 0 auto 12px;
+        border-radius: 50%;
+        background: #12b76a;
+        display: grid;
+        place-items: center;
+        font-size: 2rem;
+      }
+      .upi-done h2 { color: #fff; font-size: 1.4rem; }
+      .upi-done .upi-pay { background: #fff; color: #5b2aa8; }
+      @media (prefers-reduced-motion: reduce) {
+        .sheet, .sheet.is-live { transition: none; transform: none; }
+        .desk-mic.live { box-shadow: none; }
+      }
+      @media (max-width: 800px) {
+        .top, .identity, .grid { grid-template-columns: 1fr; display: grid; }
+        .top { justify-items: start; }
+        .amount { font-size: 2.4rem; }
+        .desk { right: 12px; left: 12px; width: auto; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="top">
+        <div class="mark" aria-hidden="true">EB</div>
+        <div>
+          <h1>Puducherry Power Desk</h1>
+          <p class="dept">Sample electricity portal · not a government website</p>
+          <p class="demo">Demonstration account. Paying here does not move money.</p>
+        </div>
+      </div>
+      <nav class="switcher" aria-label="Departments">
+        <a href="/" aria-current="page">Electricity Department</a>
+        <a href="/municipality">Municipality</a>
+      </nav>
+      <div class="stripe"></div>
+    </header>
+    <main>
+      <section class="identity" aria-label="Connection">
+        <div>
+          <span class="k">Consumer</span>
+          <p id="who">Loading account…</p>
+          <p id="address"></p>
+        </div>
+        <div>
+          <span class="k">Service connection</span>
+          <p class="number" id="number"></p>
+          <p id="tariff"></p>
+          <p id="office"></p>
+          <p class="live" id="live"></p>
+        </div>
+      </section>
+      <div class="grid" id="screen" hidden>
+        <section class="sheet" id="bill-card" aria-label="Current bill">
+          <h2 id="period">Current bill</h2>
+          <p class="amount" id="amount"></p>
+          <p id="units"></p>
+          <p id="due-date"></p>
+          <p id="bill-state"></p>
+          <div class="actions">
+            <button type="button" id="ask-bill">Read the bill</button>
+            <button type="button" id="ask-pay">Pay bill</button>
+          </div>
+        </section>
+        <section class="sheet" id="usage-card" aria-label="Units">
+          <h2>Electricity use</h2>
+          <div class="bars" id="bars"></div>
+          <div class="actions">
+            <button type="button" class="ghost" id="ask-usage">Read the units aloud</button>
+          </div>
+        </section>
+        <section class="sheet" id="ledger-card" aria-label="Bills" style="grid-column: 1 / -1">
+          <h2>Bills</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Period</th>
+                <th>Units</th>
+                <th>Amount</th>
+                <th>Due</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="statement-rows"></tbody>
+          </table>
+        </section>
+        <section class="sheet" id="supply-card" aria-label="Supply" style="grid-column: 1 / -1">
+          <h2>Supply</h2>
+          <p id="notice"></p>
+          <div id="tickets"></div>
+          <div class="actions">
+            <button type="button" class="ghost" id="ask-supply">Report no supply</button>
+          </div>
+        </section>
+      </div>
+    </main>
+    <div id="voice-mic"></div>
+    <div id="upi" class="upi" hidden>
+      <div class="upi-phone" role="dialog" aria-labelledby="upi-title">
+        <p class="upi-brand"><span>UPI</span> BHIM</p>
+        <p class="upi-demo">Demonstration. Paying here does not move money.</p>
+        <section id="upi-pay">
+          <div class="upi-card">
+            <div class="upi-payee">
+              <div class="upi-avatar" aria-hidden="true">EB</div>
+              <div>
+                <p id="upi-title">Puducherry Power Desk</p>
+                <p class="quiet" id="upi-vpa">ped.eb@okaxis</p>
+              </div>
+            </div>
+            <p class="upi-amount" id="upi-amount">₹0</p>
+            <p class="upi-note" id="upi-note"></p>
+            <button type="button" class="upi-pay" id="upi-continue">Pay now</button>
+            <button type="button" class="upi-ghost" id="upi-cancel">Cancel</button>
+          </div>
+        </section>
+        <section id="upi-pin" hidden>
+          <p class="upi-pin-title">ENTER UPI PIN</p>
+          <div class="upi-dots" id="upi-dots" aria-hidden="true">
+            <i></i><i></i><i></i><i></i>
+          </div>
+          <div class="upi-keys" id="upi-keys"></div>
+        </section>
+        <section id="upi-done" class="upi-done" hidden>
+          <div class="upi-tick" aria-hidden="true">✓</div>
+          <h2>Paid</h2>
+          <p id="upi-done-amount"></p>
+          <p class="upi-note" style="color:#f0d48a">To Puducherry Power Desk</p>
+          <button type="button" class="upi-pay" id="upi-close">Done</button>
+        </section>
+      </div>
+    </div>
+    <aside class="desk" id="desk">
+      <div class="desk-head">
+        <button type="button" id="desk-mic" class="desk-mic" aria-pressed="false">
+          <span class="mic-glyph" aria-hidden="true"></span>
+          <span class="sr">Talk to the bill desk</span>
+        </button>
+        <div>
+          <p class="desk-kicker">Bill desk</p>
+          <p id="desk-status">Tap the microphone. Say good morning, then ask for the bill.</p>
+        </div>
+      </div>
+      <div id="desk-log" class="desk-log" hidden></div>
+    </aside>
+    <script type="module" src="/app.js?v=11"></script>
+  </body>
+</html>

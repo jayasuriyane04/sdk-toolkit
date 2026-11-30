@@ -13,6 +13,14 @@ describe('classifyConfirmation', () => {
     expect(classifyConfirmation(transcript)).toBe('no');
   });
 
+  it.each(['हाँ', 'हां।', 'जी हाँ', 'ஆமா', 'ஆம்.', 'சரி'])('accepts native script %j', (transcript) => {
+    expect(classifyConfirmation(transcript)).toBe('yes');
+  });
+
+  it.each(['नहीं', 'नहीं।', 'வேண்டாம்', 'இல்லை'])('rejects native script %j', (transcript) => {
+    expect(classifyConfirmation(transcript)).toBe('no');
+  });
+
   it('does not treat a sentence that contains okay as approval', () => {
     expect(classifyConfirmation('please say okay now')).toBe('unclear');
     expect(classifyConfirmation('yes no')).toBe('unclear');

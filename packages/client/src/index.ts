@@ -18,7 +18,15 @@ export {
 } from './executor.js';
 export { defineVoiceElements, VlConfirm, VlMic, type MicState } from './elements.js';
 export { createWebSpeech, speechLocale, type RecognitionLike, type SpeechToText } from './speech.js';
-export { createSpeechSynthesis, groupDigitRuns, type SynthLike, type TextToSpeech } from './tts.js';
+export {
+  createRemoteSpeech,
+  createSpeechSynthesis,
+  groupDigitRuns,
+  type RemoteSpeech,
+  type SpeechOutput,
+  type SynthLike,
+  type TextToSpeech,
+} from './tts.js';
 export { VoiceTransport, type PostedResult } from './transport.js';
 export {
   downsampleToPcm16,
@@ -29,7 +37,10 @@ export {
   PcmRecorder,
   startMicCapture,
   WAV_SAMPLE_RATE,
+  type LiveCapture,
+  type MicTake,
 } from './wav.js';
+export { DEFAULT_VAD, EnergyVad, type VadOptions } from './vad.js';
 export { classifyConfirmation, type ConfirmationAnswer } from './yesno.js';
 export { initVoiceFromScript, initVoiceScripts } from './auto.js';
 export {

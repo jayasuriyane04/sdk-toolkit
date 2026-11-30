@@ -3,9 +3,9 @@ import { cardForConfirm, createClientContext, executeVoiceCall, type ClientHandl
 import { VlDevPanel } from './devpanel.js';
 import { defineVoiceElements, VlConfirm, VlMic } from './elements.js';
 import { createWebSpeech, type SpeechToText } from './speech.js';
-import { createSpeechSynthesis, type TextToSpeech } from './tts.js';
+import { createRemoteSpeech, createSpeechSynthesis, type RemoteSpeech, type TextToSpeech } from './tts.js';
 import { VoiceTransport, type PostedResult } from './transport.js';
-import { encodeBase64, PcmRecorder, startMicCapture } from './wav.js';
+import { encodeBase64, PcmRecorder, startMicCapture, type MicTake } from './wav.js';
 import { builtinFormAction, createFormController } from './forms.js';
 import { sessionIdFromToken, transcribeWispr, wisprContext } from './wispr.js';
 import { streamWispr, type WisprSocketFactory } from './wispr-ws.js';
@@ -36,7 +36,7 @@ export interface VoiceClientConfig {
   speech?: SpeechToText;
   speaker?: TextToSpeech;
   /** Starts a WAV capture. Tests pass a fake. The default uses the microphone when the browser has one. */
-  capture?: () => Promise<{ stop(): Promise<string | null> } | null>;
+  capture?: () => Promise<MicTake | null>;
   /** Fetch used for Wispr transcription. Defaults to global `fetch`. */
   wisprFetch?: typeof fetch;
   /** WebSocket constructor for Wispr streaming. Defaults to the browser socket. */
@@ -50,6 +50,15 @@ export interface VoiceClient {
   /** Reserved for form undo. It is a no-op until form fills are recorded. */
   undo(): void;
   submitTranscript(transcript: string, detectedLanguage?: string): Promise<void>;
+  /** Unlocks playback during the click that will speak. */
+  prepareSpeech(): void;
+  /** Speaks a line and resolves when it finishes or is cancelled. */
+  speak(text: string): Promise<void>;
+  /** Speaks an opening line, then listens until VAD hears a pause. */
+  beginTalk(opening?: string): Promise<void>;
+  /** Stops the conversation without sending the current take. */
+  endTalk(): void;
+  isTalking(): boolean;
   approve(): Promise<void>;
   reject(): Promise<void>;
   destroy(): void;
@@ -67,10 +76,30 @@ interface PendingConfirm {
  */
 export function createVoiceClient(config: VoiceClientConfig): VoiceClient {
   defineVoiceElements();
-  const fetchImpl = config.fetch ?? fetch;
+  const fetchImpl = config.fetch ?? fetch.bind(globalThis);
   const transport = new VoiceTransport(config.endpoint, fetchImpl);
   const speech = config.speech ?? createWebSpeech();
-  const speaker = config.speaker ?? createSpeechSynthesis();
+  let lastWav: string | null = null;
+  const remote: RemoteSpeech | null = config.speaker
+    ? null
+    : createRemoteSpeech({
+        fallback: createSpeechSynthesis(),
+        fetchPcm: async (text, spokenLanguage) => {
+          lastWav = null;
+          if (!(await ensureSession()) || !session?.capabilities.llm) return null;
+          const body = await transport.speak(text, spokenLanguage);
+          if (body && 'kind' in body && body.kind === 'pcm') return { stream: body.stream, sampleRate: body.sampleRate };
+          if (body && 'kind' in body && body.kind === 'wav') lastWav = body.audioBase64;
+          return null;
+        },
+        fetchAudio: async (text, spokenLanguage) => {
+          if (lastWav) return lastWav;
+          if (!(await ensureSession()) || !session?.capabilities.llm) return null;
+          const body = await transport.speak(text, spokenLanguage);
+          return body && 'kind' in body && body.kind === 'wav' ? body.audioBase64 : null;
+        },
+      });
+  const speaker: TextToSpeech = config.speaker ?? remote ?? createSpeechSynthesis();
   const forms = createFormController(() => config.forms ?? 'opt-in');
   const clock = config.clock ?? Date.now;
   const ctx = createClientContext();
@@ -87,7 +116,10 @@ export function createVoiceClient(config: VoiceClientConfig): VoiceClient {
   let accessToken = '';
   let tokenExp = 0;
   let listenGen = 0;
-  let capture: { stop(): Promise<string | null> } | null = null;
+  let opening: Promise<void> = Promise.resolve();
+  let active: { kind: 'sarvam' | 'wispr' | 'browser'; capture: MicTake | null } | null = null;
+  let inTalk = false;
+  let discarded = false;
   let fallbackNoted = false;
   let panel: VlDevPanel | null = null;
   let panelOn = config.devPanel === true;
@@ -101,12 +133,19 @@ export function createVoiceClient(config: VoiceClientConfig): VoiceClient {
   };
   window.addEventListener('keydown', onKey);
 
+  let heardThisTake = false;
   speech.onResult((transcript, detected) => {
+    heardThisTake = true;
     mic?.setHeard(transcript);
     mic?.setState('transcribing');
     void submitTranscript(transcript, detected);
   });
-  speech.onError(() => mic?.setState('error'));
+  speech.onError(() => showError('I did not catch that. Please try again.'));
+  speech.onEnd(() => {
+    if (!heardThisTake && mic?.currentState === 'transcribing') {
+      showError('I did not catch that. Please try again.');
+    }
+  });
 
   async function ensureSession(): Promise<boolean> {
     if (session) return true;
@@ -122,12 +161,16 @@ export function createVoiceClient(config: VoiceClientConfig): VoiceClient {
 
   async function submitTranscript(transcript: string, detectedLanguage = language): Promise<void> {
     steps = 0;
-    if (!(await ensureSession())) return;
+    try {
+      if (!(await ensureSession())) return;
     if (pending?.require === 'voice') {
       const answer = classifyConfirmation(transcript);
       if (answer === 'unclear') {
         mic?.setReply(REASK[locale]);
-        mic?.setState('listening');
+        mic?.setState('speaking');
+        await utter(REASK[locale], language);
+        mic?.setState('idle');
+        if (inTalk) queueListen(true);
         return;
       }
       if (clock() >= pending.expiresAt) {
@@ -151,6 +194,9 @@ export function createVoiceClient(config: VoiceClientConfig): VoiceClient {
       forms: forms.snapshots(),
     });
     await finish(step);
+    } catch {
+      showError('The assistant is unavailable. Please try again.');
+    }
   }
 
   async function finish(step: TurnStep): Promise<void> {
@@ -192,7 +238,18 @@ export function createVoiceClient(config: VoiceClientConfig): VoiceClient {
       dialog.now = clock;
       dialog.locale = locale;
       dialog.present(card, step.intent.expiresAt);
-      mic?.setState('listening');
+      if (step.intent.require === 'voice') {
+        // Ask out loud, then really open the microphone for the answer. Setting the
+        // 'listening' state alone never started a capture, so the spoken yes was lost.
+        const ask = card.title ? `${card.title}. ${REASK[locale]}` : REASK[locale];
+        mic?.setReply(ask);
+        mic?.setState('speaking');
+        await utter(ask, language);
+        mic?.setState('idle');
+        if (inTalk) queueListen(true);
+      } else {
+        mic?.setState('idle');
+      }
       return;
     }
     if (step.type === 'reply') {
@@ -200,7 +257,8 @@ export function createVoiceClient(config: VoiceClientConfig): VoiceClient {
       lastPrompt = step.text;
       mic?.setReply(step.text);
       mic?.setState('speaking');
-      speaker.speak(step.text, step.lang);
+      await utter(step.text, step.lang);
+      if (inTalk) queueListen();
       return;
     }
     pending = null;
@@ -240,37 +298,82 @@ export function createVoiceClient(config: VoiceClientConfig): VoiceClient {
   function showError(message: string): void {
     mic?.setReply(message);
     mic?.setState('error');
+    if (inTalk) queueListen();
+  }
+
+  async function utter(text: string, lang: string): Promise<void> {
+    if (remote) {
+      await remote.speakAndWait(text, lang);
+      return;
+    }
+    speaker.speak(text, lang);
+  }
+
+  /** In hands-free mode, listen again. A pending voice confirmation may listen for its yes or no; a tap confirmation may not. */
+  function queueListen(forVoiceAnswer = false): void {
+    window.setTimeout(() => {
+      if (!inTalk) return;
+      if (pending && !(forVoiceAnswer && pending.require === 'voice')) return;
+      if (mic?.currentState === 'listening' || mic?.currentState === 'transcribing') return;
+      mic?.listen();
+    }, 280);
   }
 
   async function startListening(): Promise<void> {
-    const generation = ++listenGen;
-    const mode = await chooseMode();
-    if (generation !== listenGen) return;
-    if (mode === 'wispr') {
-      capture = await openCapture();
-      if (generation !== listenGen) {
-        const dropped = capture;
-        capture = null;
-        await dropped?.stop();
+    const token = ++listenGen;
+    const modePromise = chooseMode();
+    const capturePromise = openCapture();
+    opening = (async () => {
+      const [mode, opened] = await Promise.all([modePromise, capturePromise]);
+      if (token !== listenGen) {
+        await opened?.stop();
         return;
       }
-      if (capture) return;
-      noteFallback();
-    }
-    speech.start(language);
+      if ((mode === 'sarvam' || mode === 'wispr') && opened) {
+        active = { kind: mode, capture: opened };
+        return;
+      }
+      await opened?.stop();
+      if (token !== listenGen) return;
+      if (mode !== 'sarvam') noteFallback();
+      heardThisTake = false;
+      speech.start(language);
+      active = { kind: 'browser', capture: null };
+    })();
   }
 
   async function stopListening(): Promise<void> {
+    const token = listenGen;
+    await opening;
+    if (token !== listenGen) return;
     listenGen += 1;
-    const current = capture;
-    capture = null;
-    if (!current) {
-      speech.stop();
+    const current = active;
+    active = null;
+    if (discarded) {
+      discarded = false;
+      await current?.capture?.stop();
       return;
     }
-    const audio = await current.stop();
-    if (!audio || accessToken.length === 0) {
-      mic?.setState('error');
+    if (!current || current.kind === 'browser' || !current.capture) {
+      speech.stop();
+      scheduleUnstick();
+      return;
+    }
+    const audio = await current.capture.stop();
+    if (!audio) {
+      showError('I did not catch that. Please try again.');
+      return;
+    }
+    if (current.kind === 'sarvam') {
+      if (audio.length < 120) {
+        showError('I did not catch that. Please try again.');
+        return;
+      }
+      await transcribeWithSarvam(audio);
+      return;
+    }
+    if (accessToken.length === 0) {
+      showError('I did not catch that. Please try again.');
       return;
     }
     const context = wisprContext({
@@ -296,15 +399,44 @@ export function createVoiceClient(config: VoiceClientConfig): VoiceClient {
       ...(config.wisprFetch ? { fetchImpl: config.wisprFetch } : {}),
     }));
     if (!transcript) {
-      mic?.setState('error');
+      showError('I did not catch that. Please try again.');
       return;
     }
     mic?.setHeard(transcript.text);
     await submitTranscript(transcript.text, transcript.detectedLanguage || language);
   }
 
-  async function chooseMode(): Promise<'wispr' | 'browser'> {
-    if (!(await ensureSession()) || !session?.capabilities.wispr) {
+  async function transcribeWithSarvam(audio: string): Promise<void> {
+    mic?.setState('thinking');
+    try {
+      const transcript = await transport.transcribe(audio);
+      if (!transcript || !('detectedLanguage' in transcript) || transcript.text.trim().length === 0) {
+        const message =
+          transcript && 'message' in transcript && typeof transcript.message === 'string'
+            ? transcript.message
+            : 'I did not catch that. Please try again.';
+        showError(message);
+        return;
+      }
+      mic?.setHeard(transcript.text);
+      await submitTranscript(transcript.text, transcript.detectedLanguage || language);
+    } catch {
+      showError('I did not catch that. Please try again.');
+    }
+  }
+
+  function scheduleUnstick(): void {
+    const token = listenGen;
+    window.setTimeout(() => {
+      if (token !== listenGen) return;
+      if (mic?.currentState === 'transcribing') showError('I did not catch that. Please try again.');
+    }, 8_000);
+  }
+
+  async function chooseMode(): Promise<'sarvam' | 'wispr' | 'browser'> {
+    if (!(await ensureSession())) return 'browser';
+    if (session?.capabilities.llm) return 'sarvam';
+    if (!session?.capabilities.wispr) {
       noteFallback();
       return 'browser';
     }
@@ -367,12 +499,24 @@ export function createVoiceClient(config: VoiceClientConfig): VoiceClient {
     return config.handlers?.[name];
   }
 
-  async function openCapture(): Promise<{ stop(): Promise<string | null> } | null> {
-    if (config.capture) return config.capture();
-    const recorder = new PcmRecorder(clock);
-    const live = await startMicCapture(recorder);
-    if (!live) return null;
-    return { async stop() { return encodeBase64(await live.stop()); } };
+  function endUtterance(): void {
+    if (mic?.currentState === 'listening') mic.pointerDown();
+  }
+
+  async function openCapture(): Promise<MicTake | null> {
+    try {
+      if (config.capture) {
+        const take = await config.capture();
+        take?.watchSilence?.(endUtterance);
+        return take;
+      }
+      const recorder = new PcmRecorder(clock);
+      const live = await startMicCapture(recorder, { onSpeechEnd: endUtterance });
+      if (!live) return null;
+      return { async stop() { return encodeBase64(await live.stop()); } };
+    } catch {
+      return null;
+    }
   }
 
   return {
@@ -403,17 +547,53 @@ export function createVoiceClient(config: VoiceClientConfig): VoiceClient {
       forms.undo();
     },
     submitTranscript,
+    prepareSpeech() {
+      remote?.prime();
+    },
+    speak(text: string) {
+      if (remote) return remote.speakAndWait(text, language);
+      speaker.speak(text, language);
+      return Promise.resolve();
+    },
+    async beginTalk(opening) {
+      inTalk = true;
+      discarded = false;
+      remote?.prime();
+      if (opening && opening.trim().length > 0) {
+        mic?.setReply(opening);
+        mic?.setState('speaking');
+        await utter(opening, language);
+      }
+      if (!inTalk) return;
+      queueListen();
+    },
+    endTalk() {
+      inTalk = false;
+      discarded = true;
+      listenGen += 1;
+      speaker.cancel();
+      remote?.cancel();
+      const current = active;
+      active = null;
+      void current?.capture?.stop();
+      mic?.idle();
+    },
+    isTalking() {
+      return inTalk;
+    },
     approve: () => decide('approve'),
     reject: () => decide('reject'),
     destroy() {
+      inTalk = false;
+      discarded = true;
       listenGen += 1;
       window.removeEventListener('keydown', onKey);
       if (pollTimer !== 0) window.clearInterval(pollTimer);
       forms.detach();
       speaker.cancel();
       speech.stop();
-      void capture?.stop();
-      capture = null;
+      void active?.capture?.stop();
+      active = null;
       mic?.remove();
       confirmEl?.close();
       confirmEl?.remove();

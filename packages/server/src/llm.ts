@@ -37,6 +37,14 @@ export interface LLMResponse {
   stopDetails?: string;
 }
 
+/** Thrown after a rate limit persists through one retry. The loop turns this into a friendly error. */
+export class ModelRateLimitError extends Error {
+  constructor() {
+    super('The model rate limit persisted after one retry');
+    this.name = 'ModelRateLimitError';
+  }
+}
+
 /** Model boundary. The policy engine runs between this and any side effect. */
 export interface LLMAdapter {
   /** Returns the next assistant turn. Must not execute tools itself. */

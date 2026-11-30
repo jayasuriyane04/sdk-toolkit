@@ -13,5 +13,7 @@ export {
   type VoiceLimits,
 } from './config.js';
 export { MockLLM, type LLMAdapter, type LLMRequest, type LLMResponse, type LLMMessage, type LLMTool } from './llm.js';
-export { AnthropicAdapter, DEFAULT_MODEL, ModelRateLimitError } from './anthropic.js';
+export { AnthropicAdapter, DEFAULT_MODEL } from './anthropic.js';
+export { ModelRateLimitError } from './llm.js';
+export { SarvamAdapter, DEFAULT_SARVAM_MODEL, ModelAuthError } from './sarvam.js';
 export { loadVoiceSecret } from './secret.js';

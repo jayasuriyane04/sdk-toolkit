@@ -1,3 +1,5 @@
+import { EnergyVad } from './vad.js';
+
 /** Sample rate of the WAV payload sent to speech-to-text. */
 export const WAV_SAMPLE_RATE = 16_000;
 
@@ -111,12 +113,27 @@ export class PcmRecorder {
   }
 }
 
+/** One microphone take. `watchSilence` fires when VAD decides the speaker paused. */
+export interface MicTake {
+  stop(): Promise<string | null>;
+  watchSilence?: (done: () => void) => void;
+}
+
+export interface LiveCapture {
+  stop(): Promise<Uint8Array>;
+}
+
 /**
  * Starts microphone capture when the browser can provide it.
  * Returns null when `getUserMedia` or `AudioContext` is missing, so tests and
  * browsers without a microphone still run the rest of the loop.
+ * `onSpeechEnd` runs once when the energy VAD hears a pause after speech,
+ * or when nobody speaks.
  */
-export async function startMicCapture(recorder: PcmRecorder): Promise<{ stop(): Promise<Uint8Array> } | null> {
+export async function startMicCapture(
+  recorder: PcmRecorder,
+  options: { onSpeechEnd?: () => void } = {},
+): Promise<LiveCapture | null> {
   const devices = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
   if (!devices?.getUserMedia || typeof AudioContext === 'undefined') return null;
   const stream = await devices.getUserMedia({
@@ -139,8 +156,15 @@ export async function startMicCapture(recorder: PcmRecorder): Promise<{ stop(): 
   const node = new AudioWorkletNode(context, 'vl-capture');
   const media = context.createMediaStreamSource(stream);
   media.connect(node);
+  const vad = new EnergyVad();
+  let ended = false;
   node.port.onmessage = (event: MessageEvent<Float32Array>) => {
-    recorder.push(downsampleToPcm16(event.data, context.sampleRate));
+    const pcm = downsampleToPcm16(event.data, context.sampleRate);
+    recorder.push(pcm);
+    if (ended) return;
+    if (vad.push(pcm) !== 'end') return;
+    ended = true;
+    options.onSpeechEnd?.();
   };
   return {
     async stop() {
